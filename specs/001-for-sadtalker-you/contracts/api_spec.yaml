@@ -1,0 +1,335 @@
+openapi: 3.0.3
+info:
+  title: SadTalker Video Generation API
+  description: Microservice API for generating lip-synchronized talking head videos from audio and image inputs
+  version: 1.0.0
+  contact:
+    name: Sales Agent Labs
+    email: support@salesagentlabs.com
+
+servers:
+  - url: http://localhost:8000
+    description: Development server
+  - url: https://api.sadtalker.salesagentlabs.com
+    description: Production server
+
+paths:
+  /health:
+    get:
+      summary: Health check endpoint
+      description: Check if the service is running and healthy
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "healthy"
+                  version:
+                    type: string
+                    example: "1.0.0"
+                  gpu_available:
+                    type: boolean
+                    example: true
+
+  /generate:
+    post:
+      summary: Generate lip-synchronized video
+      description: Upload audio and image files to generate a talking head video
+      operationId: generateVideo
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                audio_file:
+                  type: string
+                  format: binary
+                  description: Audio file (MP3, WAV, M4A, max 10MB, max 30s)
+                image_file:
+                  type: string
+                  format: binary
+                  description: Image file with face (JPG, PNG, 256x256 to 1024x1024, max 5MB)
+                output_fps:
+                  type: integer
+                  minimum: 10
+                  maximum: 30
+                  default: 25
+                  description: Output video frame rate
+                still_mode:
+                  type: boolean
+                  default: true
+                  description: Use still mode for better quality
+                preprocess:
+                  type: string
+                  enum: ["crop", "resize", "full"]
+                  default: "full"
+                  description: Image preprocessing level
+                enhancer:
+                  type: string
+                  enum: ["gfpgan", "RestoreFormer"]
+                  description: Optional face enhancement method
+              required:
+                - audio_file
+                - image_file
+      responses:
+        '202':
+          description: Video generation request accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoGenerationResponse'
+        '400':
+          description: Invalid input files or parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: File size too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many concurrent requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /status/{job_id}:
+    get:
+      summary: Get processing status
+      description: Check the current status of a video generation job
+      operationId: getJobStatus
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique job identifier
+      responses:
+        '200':
+          description: Job status retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoGenerationResponse'
+        '404':
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /download/{job_id}:
+    get:
+      summary: Download generated video
+      description: Download the generated video file for a completed job
+      operationId: downloadVideo
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique job identifier
+      responses:
+        '200':
+          description: Video file download
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Content-Disposition:
+              description: Attachment with filename
+              schema:
+                type: string
+                example: 'attachment; filename="generated_video.mp4"'
+            Content-Length:
+              description: File size in bytes
+              schema:
+                type: integer
+        '404':
+          description: Job not found or video not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Video file has expired and been deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /cleanup/{job_id}:
+    delete:
+      summary: Clean up job files
+      description: Delete temporary files and results for a job (optional, files auto-expire)
+      operationId: cleanupJob
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique job identifier
+      responses:
+        '204':
+          description: Job files cleaned up successfully
+        '404':
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    VideoGenerationResponse:
+      type: object
+      properties:
+        job_id:
+          type: string
+          description: Unique job identifier
+          example: "vg_20250908_abc123def456"
+        status:
+          $ref: '#/components/schemas/ProcessingStatus'
+        video_url:
+          type: string
+          nullable: true
+          description: Download URL when processing is complete
+          example: "/download/vg_20250908_abc123def456"
+        metadata:
+          $ref: '#/components/schemas/VideoMetadata'
+        estimated_completion_time:
+          type: string
+          format: date-time
+          nullable: true
+          description: Estimated completion timestamp
+        created_at:
+          type: string
+          format: date-time
+          description: Job creation timestamp
+      required:
+        - job_id
+        - status
+        - created_at
+
+    ProcessingStatus:
+      type: string
+      enum:
+        - queued
+        - preprocessing
+        - processing
+        - postprocessing
+        - completed
+        - failed
+        - expired
+      description: Current processing status
+
+    VideoMetadata:
+      type: object
+      properties:
+        duration_seconds:
+          type: number
+          description: Video duration in seconds
+          example: 15.2
+        resolution:
+          type: string
+          description: Video resolution
+          example: "512x512"
+        fps:
+          type: integer
+          description: Frames per second
+          example: 25
+        format:
+          type: string
+          description: Video format
+          example: "mp4"
+        file_size_mb:
+          type: number
+          description: File size in megabytes
+          example: 2.8
+
+    ErrorResponse:
+      type: object
+      properties:
+        error_code:
+          type: string
+          description: Machine-readable error code
+          example: "INVALID_AUDIO_FORMAT"
+        error_message:
+          type: string
+          description: Human-readable error description
+          example: "Audio file format not supported. Please use MP3, WAV, or M4A."
+        error_category:
+          type: string
+          enum: ["validation", "processing", "system"]
+          description: Error category
+        details:
+          type: object
+          description: Additional error context
+          additionalProperties: true
+        occurred_at:
+          type: string
+          format: date-time
+          description: When the error occurred
+        recoverable:
+          type: boolean
+          description: Whether the user can retry with different inputs
+      required:
+        - error_code
+        - error_message
+        - error_category
+        - occurred_at
+        - recoverable
+
+    ValidationError:
+      type: object
+      properties:
+        field:
+          type: string
+          description: Field name that failed validation
+          example: "audio_file"
+        error:
+          type: string
+          description: Validation error description
+          example: "File duration exceeds 30 second limit"
+        value:
+          description: The invalid value that was provided
+          example: "45.6 seconds"
+
+security: []
+
+tags:
+  - name: video-generation
+    description: Core video generation functionality
+  - name: job-management
+    description: Job status and lifecycle management
+  - name: health
+    description: Service health and monitoring

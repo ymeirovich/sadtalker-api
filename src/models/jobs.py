@@ -2,9 +2,9 @@
 Job models for SadTalker Video Generation API.
 These models define the structure of processing jobs and related data.
 """
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator, ConfigDict
 from typing import Optional, Dict, Any
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .enums import ProcessingStatus, JobPriority
@@ -20,7 +20,8 @@ class JobInputFiles(BaseModel):
     audio_metadata: AudioMetadata = Field(..., description="Audio file analysis results")
     image_metadata: ImageMetadata = Field(..., description="Image file analysis results")
     
-    @validator('audio_path', 'image_path')
+    @field_validator('audio_path', 'image_path')
+    @classmethod
     def validate_paths_exist(cls, v):
         """Validate that file paths exist (when job is active)."""
         # Note: This validation might be skipped for expired/cleaned jobs
@@ -55,8 +56,9 @@ class ProcessingInfo(BaseModel):
     generation_started_at: Optional[datetime] = None 
     postprocessing_started_at: Optional[datetime] = None
     
-    @validator('processing_time_seconds')
-    def validate_processing_time(cls, v, values):
+    @field_validator('processing_time_seconds')
+    @classmethod
+    def validate_processing_time(cls, v):
         """Validate processing time is reasonable."""
         if v is not None and v > 600:  # 10 minutes
             raise ValueError(f"Processing time {v}s seems excessive")
@@ -64,7 +66,7 @@ class ProcessingInfo(BaseModel):
     
     def start_processing(self) -> None:
         """Mark processing as started."""
-        self.started_at = datetime.utcnow()
+        self.started_at = datetime.now(timezone.utc)
         self.progress_percentage = 5
         self.current_step = "Initializing SadTalker models"
     
@@ -76,7 +78,7 @@ class ProcessingInfo(BaseModel):
     def complete_processing(self) -> None:
         """Mark processing as complete."""
         if self.started_at:
-            self.processing_time_seconds = (datetime.utcnow() - self.started_at).total_seconds()
+            self.processing_time_seconds = (datetime.now(timezone.utc) - self.started_at).total_seconds()
         self.progress_percentage = 100
         self.current_step = "Processing complete"
 
@@ -90,7 +92,8 @@ class GeneratedVideo(BaseModel):
     download_url: str = Field(..., description="Public URL for downloading the video")
     expires_at: datetime = Field(..., description="When the video file will be deleted")
     
-    @validator('file_path')
+    @field_validator('file_path')
+    @classmethod
     def validate_file_path(cls, v):
         """Validate video file path."""
         path = Path(v)
@@ -98,10 +101,11 @@ class GeneratedVideo(BaseModel):
             raise ValueError("Video file path must be absolute")
         return str(path)
     
-    @validator('expires_at')
+    @field_validator('expires_at')
+    @classmethod
     def validate_expiration(cls, v):
         """Validate expiration is in the future."""
-        if v <= datetime.utcnow():
+        if v <= datetime.now(timezone.utc):
             raise ValueError("Video expiration must be in the future")
         return v
     
@@ -115,7 +119,7 @@ class GeneratedVideo(BaseModel):
         retention_days: int = 7
     ) -> "GeneratedVideo":
         """Create GeneratedVideo from file path and metadata."""
-        expires_at = datetime.utcnow() + timedelta(days=retention_days)
+        expires_at = datetime.now(timezone.utc) + timedelta(days=retention_days)
         download_url = f"/download/{job_id}"
         
         return cls(
@@ -128,7 +132,7 @@ class GeneratedVideo(BaseModel):
     
     def is_expired(self) -> bool:
         """Check if video has expired."""
-        return datetime.utcnow() >= self.expires_at
+        return datetime.now(timezone.utc) >= self.expires_at
     
     def cleanup_file(self) -> None:
         """Remove video file from filesystem."""
@@ -163,7 +167,8 @@ class ProcessingJob(BaseModel):
     # Configuration
     generation_options: Dict[str, Any] = Field(default_factory=dict, description="Video generation options")
     
-    @validator('job_id')
+    @field_validator('job_id')
+    @classmethod
     def validate_job_id_format(cls, v):
         """Validate job ID format."""
         if not v.startswith('vg_'):
@@ -173,7 +178,7 @@ class ProcessingJob(BaseModel):
     def update_status(self, new_status: ProcessingStatus, step: Optional[str] = None) -> None:
         """Update job status and timestamp."""
         self.status = new_status
-        self.updated_at = datetime.utcnow()
+        self.updated_at = datetime.now(timezone.utc)
         
         if step:
             self.processing_info.current_step = step
@@ -196,14 +201,14 @@ class ProcessingJob(BaseModel):
         """Mark job as failed with error information."""
         self.status = ProcessingStatus.FAILED
         self.error_info = error_info
-        self.updated_at = datetime.utcnow()
+        self.updated_at = datetime.now(timezone.utc)
         self.processing_info.current_step = f"Failed: {error_info.error_message}"
     
     def complete_with_result(self, result: GeneratedVideo) -> None:
         """Mark job as completed with result."""
         self.status = ProcessingStatus.COMPLETED
         self.result = result
-        self.updated_at = datetime.utcnow()
+        self.updated_at = datetime.now(timezone.utc)
         self.processing_info.complete_processing()
     
     def is_terminal_status(self) -> bool:
@@ -232,22 +237,22 @@ class ProcessingJob(BaseModel):
         
         if not self.processing_info.started_at:
             # Not started yet, rough estimate based on queue
-            return datetime.utcnow() + timedelta(minutes=5)
+            return datetime.now(timezone.utc) + timedelta(minutes=5)
         
-        elapsed = (datetime.utcnow() - self.processing_info.started_at).total_seconds()
+        elapsed = (datetime.now(timezone.utc) - self.processing_info.started_at).total_seconds()
         progress = max(1, self.processing_info.progress_percentage)  # Avoid division by zero
         
         if progress >= 100:
-            return datetime.utcnow()  # Should be complete soon
+            return datetime.now(timezone.utc)  # Should be complete soon
         
         # Rough estimate: elapsed_time / progress * 100 = total_time
         estimated_total = (elapsed / progress) * 100
         remaining = estimated_total - elapsed
         
-        return datetime.utcnow() + timedelta(seconds=remaining)
+        return datetime.now(timezone.utc) + timedelta(seconds=remaining)
     
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "job_id": "vg_20250908_abc123def456",
                 "status": "processing",
@@ -262,3 +267,4 @@ class ProcessingJob(BaseModel):
                 }
             }
         }
+    )

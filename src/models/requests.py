@@ -2,7 +2,7 @@
 Request models for SadTalker Video Generation API.
 These models define the structure of incoming API requests.
 """
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 from fastapi import UploadFile
 
@@ -29,14 +29,16 @@ class VideoGenerationOptions(BaseModel):
         description="Face enhancement method"
     )
     
-    @validator('preprocess')
+    @field_validator('preprocess')
+    @classmethod
     def validate_preprocess(cls, v):
         allowed_values = {"crop", "resize", "full"}
         if v not in allowed_values:
             raise ValueError(f"preprocess must be one of {allowed_values}")
         return v
     
-    @validator('enhancer')
+    @field_validator('enhancer')
+    @classmethod
     def validate_enhancer(cls, v):
         if v is not None:
             allowed_values = {"gfpgan", "RestoreFormer"}
@@ -80,28 +82,32 @@ class FileValidationRequest(BaseModel):
     audio_content_type: str = Field(..., description="Audio MIME content type")
     image_content_type: str = Field(..., description="Image MIME content type")
     
-    @validator('audio_content_type')
+    @field_validator('audio_content_type')
+    @classmethod
     def validate_audio_content_type(cls, v):
         allowed_types = {"audio/mpeg", "audio/wav", "audio/mp4"}
         if v not in allowed_types:
             raise ValueError(f"Unsupported audio content type: {v}")
         return v
     
-    @validator('image_content_type')
+    @field_validator('image_content_type')
+    @classmethod
     def validate_image_content_type(cls, v):
         allowed_types = {"image/jpeg", "image/jpg", "image/png"}
         if v not in allowed_types:
             raise ValueError(f"Unsupported image content type: {v}")
         return v
     
-    @validator('audio_size_bytes')
+    @field_validator('audio_size_bytes')
+    @classmethod
     def validate_audio_size(cls, v):
         max_size = 10 * 1024 * 1024  # 10MB
         if v > max_size:
             raise ValueError(f"Audio file too large: {v} bytes (max {max_size} bytes)")
         return v
     
-    @validator('image_size_bytes') 
+    @field_validator('image_size_bytes')
+    @classmethod
     def validate_image_size(cls, v):
         max_size = 5 * 1024 * 1024  # 5MB
         if v > max_size:

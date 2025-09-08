@@ -2,9 +2,9 @@
 Validation and error models for SadTalker Video Generation API.
 These models define the structure of validation results and error information.
 """
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator, ConfigDict
 from typing import Optional, List, Dict, Any
-from datetime import datetime
+from datetime import datetime, timezone
 
 from .enums import ErrorCategory, ValidationErrorCode, SystemErrorCode, JobErrorCode
 
@@ -30,11 +30,12 @@ class ValidationResult(BaseModel):
         description="Detailed image file validation results"
     )
     
-    @validator('is_valid')
-    def validate_consistency(cls, v, values):
+    @field_validator('is_valid')
+    @classmethod
+    def validate_consistency(cls, v, info):
         """Ensure is_valid is consistent with errors list."""
-        if 'errors' in values:
-            errors = values['errors']
+        if info.data and 'errors' in info.data:
+            errors = info.data['errors']
             if v and len(errors) > 0:
                 raise ValueError("is_valid cannot be True when errors exist")
             if not v and len(errors) == 0:
@@ -89,7 +90,8 @@ class ErrorInfo(BaseModel):
     occurred_at: datetime = Field(..., description="When the error occurred")
     recoverable: bool = Field(..., description="Whether the user can retry with different inputs")
     
-    @validator('error_code')
+    @field_validator('error_code')
+    @classmethod
     def validate_error_code(cls, v):
         """Validate error code format."""
         if not v.isupper():
@@ -98,7 +100,8 @@ class ErrorInfo(BaseModel):
             raise ValueError("Error code should contain underscores for readability")
         return v
     
-    @validator('error_message')
+    @field_validator('error_message')
+    @classmethod
     def validate_error_message(cls, v):
         """Validate error message format."""
         if len(v) < 10:
@@ -121,7 +124,7 @@ class ErrorInfo(BaseModel):
             error_message=message,
             error_category=ErrorCategory.VALIDATION,
             details=details,
-            occurred_at=datetime.utcnow(),
+            occurred_at=datetime.now(timezone.utc),
             recoverable=recoverable
         )
     
@@ -139,7 +142,7 @@ class ErrorInfo(BaseModel):
             error_message=message,
             error_category=ErrorCategory.SYSTEM,
             details=details,
-            occurred_at=datetime.utcnow(),
+            occurred_at=datetime.now(timezone.utc),
             recoverable=recoverable
         )
     
@@ -157,7 +160,7 @@ class ErrorInfo(BaseModel):
             error_message=message,
             error_category=ErrorCategory.PROCESSING,
             details=details,
-            occurred_at=datetime.utcnow(),
+            occurred_at=datetime.now(timezone.utc),
             recoverable=recoverable
         )
     
@@ -232,7 +235,7 @@ class ErrorResponse(BaseModel):
                 "provided_format": provided_format,
                 "supported_formats": ["mp3", "wav", "m4a"]
             },
-            occurred_at=datetime.utcnow(),
+            occurred_at=datetime.now(timezone.utc),
             recoverable=True
         )
     
@@ -244,7 +247,7 @@ class ErrorResponse(BaseModel):
             error_message=f"Required file '{missing_field}' is missing from request.",
             error_category=ErrorCategory.VALIDATION,
             details={"missing_field": missing_field},
-            occurred_at=datetime.utcnow(),
+            occurred_at=datetime.now(timezone.utc),
             recoverable=True
         )
     
@@ -260,7 +263,7 @@ class ErrorResponse(BaseModel):
                 "size_mb": size_mb,
                 "limit_mb": limit_mb
             },
-            occurred_at=datetime.utcnow(),
+            occurred_at=datetime.now(timezone.utc),
             recoverable=True
         )
     

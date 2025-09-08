@@ -2,7 +2,7 @@
 Metadata models for SadTalker Video Generation API.
 These models define the structure of file and processing metadata.
 """
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator, ConfigDict
 from typing import Optional, List
 from datetime import datetime
 
@@ -18,7 +18,8 @@ class VideoMetadata(BaseModel):
     file_size_mb: float = Field(..., ge=0, description="File size in megabytes")
     bitrate_kbps: Optional[int] = Field(None, ge=0, description="Video bitrate in kbps")
     
-    @validator('resolution')
+    @field_validator('resolution')
+    @classmethod
     def validate_resolution(cls, v):
         """Validate resolution format (WIDTHxHEIGHT)."""
         if 'x' not in v:
@@ -36,8 +37,8 @@ class VideoMetadata(BaseModel):
             raise
         return v
     
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "duration_seconds": 15.2,
                 "resolution": "512x512",
@@ -48,6 +49,7 @@ class VideoMetadata(BaseModel):
                 "bitrate_kbps": 1500
             }
         }
+    )
 
 
 class AudioMetadata(BaseModel):
@@ -60,14 +62,16 @@ class AudioMetadata(BaseModel):
     bitrate_kbps: Optional[int] = Field(None, ge=0, description="Audio bitrate in kbps")
     file_size_mb: float = Field(..., ge=0, description="File size in megabytes")
     
-    @validator('duration_seconds')
+    @field_validator('duration_seconds')
+    @classmethod
     def validate_duration(cls, v):
         """Validate audio duration limits."""
         if v > 30.0:  # 30 second limit per research.md
             raise ValueError(f"Audio duration {v}s exceeds 30 second limit")
         return v
     
-    @validator('format')
+    @field_validator('format')
+    @classmethod
     def validate_format(cls, v):
         """Validate supported audio formats."""
         allowed_formats = {"mp3", "wav", "m4a"}
@@ -75,8 +79,8 @@ class AudioMetadata(BaseModel):
             raise ValueError(f"Unsupported audio format: {v}")
         return v.lower()
     
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "duration_seconds": 15.3,
                 "sample_rate_hz": 22050,
@@ -86,6 +90,7 @@ class AudioMetadata(BaseModel):
                 "file_size_mb": 0.8
             }
         }
+    )
 
 
 class ImageMetadata(BaseModel):
@@ -102,7 +107,8 @@ class ImageMetadata(BaseModel):
         description="Bounding box of primary face [x, y, width, height]"
     )
     
-    @validator('width', 'height')
+    @field_validator('width', 'height')
+    @classmethod
     def validate_dimensions(cls, v):
         """Validate image dimensions per research.md requirements."""
         if v < 256:
@@ -111,7 +117,8 @@ class ImageMetadata(BaseModel):
             raise ValueError(f"Image dimension {v} above maximum 1024 pixels")
         return v
     
-    @validator('format')
+    @field_validator('format')
+    @classmethod
     def validate_format(cls, v):
         """Validate supported image formats."""
         allowed_formats = {"jpeg", "jpg", "png"}
@@ -119,7 +126,8 @@ class ImageMetadata(BaseModel):
             raise ValueError(f"Unsupported image format: {v}")
         return v.lower()
     
-    @validator('faces_detected')
+    @field_validator('faces_detected')
+    @classmethod
     def validate_faces(cls, v):
         """Validate face detection requirements."""
         if v == 0:
@@ -129,8 +137,9 @@ class ImageMetadata(BaseModel):
             pass
         return v
     
-    @validator('primary_face_bbox')
-    def validate_face_bbox(cls, v, values):
+    @field_validator('primary_face_bbox')
+    @classmethod
+    def validate_face_bbox(cls, v, info):
         """Validate face bounding box format."""
         if v is not None:
             if len(v) != 4:
@@ -140,14 +149,14 @@ class ImageMetadata(BaseModel):
                 raise ValueError("Face bounding box values must be non-negative")
             
             # Validate bbox is within image bounds if we have image dimensions
-            if 'width' in values and 'height' in values:
-                img_w, img_h = values['width'], values['height']
+            if info.data and 'width' in info.data and 'height' in info.data:
+                img_w, img_h = info.data['width'], info.data['height']
                 if x + w > img_w or y + h > img_h:
                     raise ValueError("Face bounding box extends beyond image boundaries")
         return v
     
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "width": 512,
                 "height": 512,
@@ -158,6 +167,7 @@ class ImageMetadata(BaseModel):
                 "primary_face_bbox": [128, 64, 256, 256]
             }
         }
+    )
 
 
 class ProcessingMetadata(BaseModel):
@@ -172,15 +182,16 @@ class ProcessingMetadata(BaseModel):
     postprocessing_time_seconds: float = Field(..., ge=0, description="Time spent postprocessing")
     enhancement_used: Optional[str] = Field(None, description="Face enhancement method applied")
     
-    @validator('processing_time_seconds')
-    def validate_total_time(cls, v, values):
+    @field_validator('processing_time_seconds')
+    @classmethod
+    def validate_total_time(cls, v):
         """Validate total processing time is reasonable."""
         if v > 600:  # 10 minutes seems excessive
             raise ValueError(f"Processing time {v}s seems excessive (>10 minutes)")
         return v
     
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "sadtalker_version": "v0.0.2",
                 "processing_time_seconds": 45.3,
@@ -192,3 +203,4 @@ class ProcessingMetadata(BaseModel):
                 "enhancement_used": "gfpgan"
             }
         }
+    )

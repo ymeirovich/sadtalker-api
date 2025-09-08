@@ -1,0 +1,41 @@
+[Voice: Confident, professional, energetic]
+"Ready to future-proof your career? The AWS Cloud Practitioner certification is your gateway to the cloud revolution. Whether you're in sales, marketing, finance, or IT, this foundational certification validates your cloud literacy and opens doors to higher-paying roles. Join over one million certified professionals who've boosted their earning potential by an average of 25%. No technical background required—just the drive to succeed. Start your cloud journey today and become the professional every company needs."
+
+elevenlabs
+sk_b4127a5d64f94ff35ed7ee2a83bbbc526497aa895ca9a047
+
+d-id
+eW1laXJvdmljaEBnbWFpbC5jb20:iQa-abm0K-LHcF2gVQHXw
+
+curl -X POST "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM" -H "Content-Type: application/json" -H "xi-api-key: sk_b4127a5d64f94ff35ed7ee2a83bbbc526497aa895ca9a047YOUR_ELEVENLABS_API_KEY" -d '{"text": "Ready to future-proof your career? The AWS Cloud 
+      Practitioner certification is your gateway to the cloud 
+      revolution. Whether you'\''re in sales, marketing, finance, or 
+      IT, this foundational certification validates your cloud 
+      literacy and opens doors to higher-paying roles. Join over one 
+      million certified professionals who'\''ve boosted their earning
+      potential by an average of 25%. No technical background 
+      required—just the drive to succeed. Start your cloud journey 
+      today and become the professional every company needs.",
+         "voice_settings": {
+           "stability": 0.7,
+           "similarity_boost": 0.75
+        }
+      }' --output speech.mp3
+
+
+      speech.mp3
+      https://limewire.com/d/vVw1h#xiceJCRqmR
+
+      image
+      https://i.postimg.cc/7ZjgHNbz/presenter-frame-03b6758d-2d78-43c2-b83b-a476742852c4.jpg
+
+curl -X POST "https://api.d-id.com/talks" \
+-H "Authorization: Basic eW1laXJvdmljaEBnbWFpbC5jb20:iQa-abm0K-LHcF2gVQHXw" \
+-H "Content-Type: application/json" \
+-d '{"source_url": "https://i.postimg.cc/7ZjgHNbz/presenter-frame-03b6758d-2d78-43c2-b83b-a476742852c4.jpg
+",
+"script": {
+"type": "audio",
+"audio_url": "https://limewire.com/d/vVw1h#xiceJCRqmR"
+}
+}'
